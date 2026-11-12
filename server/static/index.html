@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Antigravity Voice Chat — TTS Boshqaruv Markazi</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" x2="12" y1="19" y2="22"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Antigravity Voice Chat</h1>
+          <p class="subtitle">AI javoblarini avtomatik ovozda o‘qish tizimi</p>
+        </div>
+      </div>
+      <div class="connection-status" id="connectionStatus">
+        <span class="status-dot"></span>
+        <span class="status-label">Ulanmoqda...</span>
+      </div>
+    </header>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+      <!-- Left Column: Controls & Visualizer -->
+      <div class="card visualizer-card">
+        <div class="voice-status-header">
+          <span class="badge" id="engineStatusBadge">Kutish holatida</span>
+          <span class="transcript-info" id="activeTranscript" title="Faol chat transcript fayli">Transcript: Aniqlanmoqda</span>
+        </div>
+
+        <!-- Audio Waves Animation -->
+        <div class="wave-visualizer" id="waveVisualizer">
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+        </div>
+
+        <!-- Primary Playback Controls -->
+        <div class="playback-controls">
+          <button class="btn btn-danger" id="btnStop" title="Gapirishni to‘xtatish">
+            <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+            To‘xtatish
+          </button>
+          <button class="btn btn-secondary" id="btnReplay" title="Oxirgi javobni qayta o‘qish">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            Qayta o‘qish
+          </button>
+        </div>
+
+        <!-- Last Spoken Preview -->
+        <div class="spoken-preview-box">
+          <div class="preview-header">
+            <span>Oxirgi o‘qilgan matn:</span>
+          </div>
+          <div class="preview-content" id="lastSpokenContent">
+            Hali hech qanday matn o‘qilmadi. Antigravity chatida yangi xabar yozilganda avtomatik yangilanadi.
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Settings & Test Input -->
+      <div class="card settings-card">
+        <h2>Sozlamalar</h2>
+
+        <!-- Toggles -->
+        <div class="setting-item toggle-item">
+          <div>
+            <div class="setting-label">Avtomatik o‘qish (Auto-Speak)</div>
+            <div class="setting-desc">AI javob berishi bilan avtomatik o‘qish</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggleAutoSpeak" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-item toggle-item">
+          <div>
+            <div class="setting-label">Tilni avtomatik aniqlash</div>
+            <div class="setting-desc">Matn tiliga qarab mos ovozni tanlash (Uz/Ru/En)</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggleAutoDetect" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-item toggle-item">
+          <div>
+            <div class="setting-label">Kod bloklarini o‘tkazib yuborish</div>
+            <div class="setting-desc">Dastur kodlarini to‘liq o‘qimasdan qisqartirish</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggleCleanCode" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <!-- Voice Selection -->
+        <div class="setting-item">
+          <label class="setting-label" for="selectVoice">Asosiy Ovoz:</label>
+          <select id="selectVoice" class="form-select">
+            <optgroup label="O‘zbek tili">
+              <option value="uz-UZ-MadinaNeural" selected>Madina (O‘zbekcha - Ayol)</option>
+              <option value="uz-UZ-SardorNeural">Sardor (O‘zbekcha - Erkak)</option>
+            </optgroup>
+            <optgroup label="Rus tili">
+              <option value="ru-RU-SvetlanaNeural">Svetlana (Ruscha - Ayol)</option>
+              <option value="ru-RU-DmitryNeural">Dmitriy (Ruscha - Erkak)</option>
+            </optgroup>
+            <optgroup label="Ingliz tili">
+              <option value="en-US-AvaNeural">Ava (Inglizcha - Ayol)</option>
+              <option value="en-US-AndrewNeural">Andrew (Inglizcha - Erkak)</option>
+            </optgroup>
+          </select>
+        </div>
+
+        <!-- Speed Rate Slider -->
+        <div class="setting-item">
+          <div class="slider-header">
+            <label class="setting-label" for="sliderRate">O‘qish tezligi:</label>
+            <span id="rateValue" class="rate-badge">1.0x (0%)</span>
+          </div>
+          <input type="range" id="sliderRate" min="-40" max="60" value="0" step="5" class="form-range">
+        </div>
+
+        <!-- Manual Tester -->
+        <div class="manual-test-box">
+          <h3>Ovozni sinab ko‘rish</h3>
+          <div class="test-input-wrapper">
+            <input type="text" id="manualTextInput" placeholder="Sinov uchun matn kiriting..." value="Salom! Antigravity ovozli suhbat tizimi a'lo darajada ishlamoqda.">
+            <button class="btn btn-primary" id="btnManualSpeak">Sinash</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

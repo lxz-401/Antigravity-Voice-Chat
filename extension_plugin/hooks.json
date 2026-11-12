@@ -1,0 +1,11 @@
+{
+  "voice-tts-speaker": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./speak_last.py"
+      }
+    ]
+  }
+}
