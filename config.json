@@ -1,0 +1,7 @@
+{
+  "auto_speak": false,
+  "auto_detect_lang": true,
+  "voice": "uz-UZ-MadinaNeural",
+  "rate": 0,
+  "clean_code": true
+}

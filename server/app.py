@@ -33,14 +33,33 @@ os.makedirs(STATIC_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # State & Configuration
+CONFIG_FILE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config.json")
+
 class Settings(BaseModel):
-    auto_speak: bool = True
+    auto_speak: bool = False
     auto_detect_lang: bool = True
     voice: str = "uz-UZ-MadinaNeural"
     rate: int = 0  # percentage (-50 to +100)
     clean_code: bool = True
 
-settings = Settings()
+def load_settings() -> Settings:
+    if os.path.exists(CONFIG_FILE):
+        try:
+            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return Settings(**data)
+        except Exception:
+            pass
+    return Settings(auto_speak=False)
+
+def save_settings(s: Settings):
+    try:
+        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+            json.dump(s.dict(), f, indent=2)
+    except Exception:
+        pass
+
+settings = load_settings()
 tts_engine = TTSEngine()
 watcher = TranscriptWatcher()
 
@@ -162,6 +181,7 @@ async def update_settings(req: UpdateSettingsRequest):
     tts_engine.set_voice(req.voice)
     tts_engine.set_rate(req.rate)
 
+    save_settings(settings)
     await broadcast_status()
     return {"status": "ok", "settings": settings.dict()}
 
