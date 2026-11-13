@@ -23,7 +23,7 @@ def get_devtools_info():
                 path = lines[1] if len(lines) > 1 else ""
                 return port, path
     except Exception as e:
-        print(f"[UI Injector] Error reading DevToolsActivePort: {e}")
+        pass
     return None, None
 
 
@@ -72,6 +72,7 @@ INJECTION_JS = r"""
                 try {
                     await fetch('http://127.0.0.1:8765/api/speak', {
                         method: 'POST',
+                        mode: 'cors',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ text })
                     });
@@ -97,7 +98,7 @@ INJECTION_JS = r"""
     });
 
     observer.observe(document.body, { childList: true, subtree: true });
-    return "Injected MutationObserver successfully";
+    return "Injected successfully";
 })()
 """
 
@@ -117,23 +118,23 @@ async def get_main_page_ws_url(port: int) -> str | None:
                     for target in targets:
                         if target.get("type") == "page" and target.get("webSocketDebuggerUrl"):
                             return target.get("webSocketDebuggerUrl")
-    except Exception as e:
-        print(f"[UI Injector] Failed to get CDP targets: {e}")
+    except Exception:
+        pass
     return None
 
 
+_last_injected_url = None
+
 async def inject_into_antigravity():
+    global _last_injected_url
     port, _ = get_devtools_info()
     if not port:
-        print("[UI Injector] DevToolsActivePort not found. Is Antigravity running?")
         return False
 
     ws_url = await get_main_page_ws_url(port)
     if not ws_url:
-        print("[UI Injector] Could not find Antigravity page target.")
         return False
 
-    print(f"[UI Injector] Connecting to CDP target: {ws_url}")
     try:
         async with websockets.connect(ws_url) as ws:
             payload = {
@@ -148,22 +149,23 @@ async def inject_into_antigravity():
             res = await ws.recv()
             data = json.loads(res)
             result_val = data.get("result", {}).get("result", {}).get("value")
-            print(f"[UI Injector] Result: {result_val}")
+            if result_val and result_val != "Already injected":
+                print(f"[UI Injector] Antigravity chat interfeysiga ovoz tugmasi qo'shildi ({result_val})")
+            _last_injected_url = ws_url
             return True
-    except Exception as e:
-        print(f"[UI Injector] Error during injection: {e}")
+    except Exception:
         return False
 
 
 async def run_injector_daemon():
     """Continuously ensures the buttons remain injected across window reloads."""
-    print("[UI Injector] Daemon started. Monitoring Antigravity UI...")
+    print("[UI Injector] Fon kuzatuvi ishga tushdi...")
     while True:
         try:
             await inject_into_antigravity()
-        except Exception as e:
+        except Exception:
             pass
-        await asyncio.sleep(5)
+        await asyncio.sleep(10)
 
 
 if __name__ == "__main__":
