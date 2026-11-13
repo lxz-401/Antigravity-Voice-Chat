@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from core.text_processor import clean_markdown_for_speech, detect_language, get_default_voice_for_language
 from core.tts_engine import TTSEngine
 from core.transcript_watcher import TranscriptWatcher
+from core.ui_injector import run_injector_daemon
 
 app = FastAPI(title="Antigravity Voice Chat")
 
@@ -105,6 +106,8 @@ watcher.on_new_response = handle_new_ai_response
 async def startup_event():
     # Start background watcher
     asyncio.create_task(watcher.start())
+    # Start UI injector daemon (adds speaker button next to Copy in Antigravity chat)
+    asyncio.create_task(run_injector_daemon())
 
 
 @app.on_event("shutdown")
