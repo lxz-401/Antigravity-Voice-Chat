@@ -15,7 +15,7 @@ class TTSEngine:
     def __init__(self):
         self.current_process: Optional[subprocess.Popen] = None
         self.is_speaking = False
-        self.current_voice = "uz-UZ-MadinaNeural"
+        self.current_voice = "uz-UZ-SardorNeural"
         self.rate = "+0%"  # e.g., "+20%", "-10%"
         self.volume = "+0%"
         self.on_state_change: Optional[Callable[[str, Optional[str]], None]] = None

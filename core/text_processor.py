@@ -111,9 +111,9 @@ def get_default_voice_for_language(lang: str) -> str:
     Returns edge-tts voice ID for language code.
     """
     voices = {
-        "uz": "uz-UZ-MadinaNeural",   # Uzbek Female
-        "uz_male": "uz-UZ-SardorNeural", # Uzbek Male
-        "ru": "ru-RU-SvetlanaNeural", # Russian Female
-        "en": "en-US-AvaNeural",      # English Female
+        "uz": "uz-UZ-SardorNeural",      # Uzbek Male (Sardor)
+        "uz_female": "uz-UZ-MadinaNeural", # Uzbek Female (Madina)
+        "ru": "ru-RU-DmitryNeural",      # Russian Male
+        "en": "en-US-AndrewNeural",      # English Male
     }
-    return voices.get(lang, "uz-UZ-MadinaNeural")
+    return voices.get(lang, "uz-UZ-SardorNeural")
