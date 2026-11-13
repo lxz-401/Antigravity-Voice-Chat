@@ -21,22 +21,11 @@ def main():
         sys.path.insert(0, project_dir)
 
     print("=" * 60)
-    print(" 🚀 Antigravity Voice Chat ishga tushmoqda...")
-    print(f" 🌐 Boshqaruv paneli: http://{args.host}:{args.port}")
-    print(" 🎙️  AI javoblari avtomatik tarzda ovozda o'qiladi.")
+    print(" 🚀 Antigravity Voice Chat fonda ishga tushdi...")
+    print(" 🎙️  AI javoblari va chatdagi 🔊 tugmasi orqali avtomatik o'qiladi.")
     print("=" * 60)
 
-    # Optional: open browser
-    if not args.no_open:
-        try:
-            import webbrowser
-            # Delay browser open slightly so uvicorn starts first
-            import threading
-            threading.Timer(1.2, lambda: webbrowser.open(f"http://{args.host}:{args.port}")).start()
-        except Exception:
-            pass
-
-    uvicorn.run("server.app:app", host=args.host, port=args.port, log_level="info")
+    uvicorn.run("server.app:app", host=args.host, port=args.port, log_level="warning")
 
 if __name__ == "__main__":
     main()

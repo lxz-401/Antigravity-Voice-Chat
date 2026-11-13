@@ -22,25 +22,32 @@ def get_devtools_info():
                 port = int(lines[0])
                 path = lines[1] if len(lines) > 1 else ""
                 return port, path
-    except Exception as e:
+    except Exception:
         pass
     return None, None
 
 
 INJECTION_JS = r"""
 (() => {
-    if (window.__antigravity_voice_injected) {
-        return "Already injected";
+    // Disconnect previous observer if any
+    if (window.__agy_voice_observer) {
+        window.__agy_voice_observer.disconnect();
     }
-    window.__antigravity_voice_injected = true;
 
     function injectVoiceButtons() {
         const copyButtons = document.querySelectorAll('button[aria-label="Copy"].agy-button');
         copyButtons.forEach(copyBtn => {
             const parent = copyBtn.parentElement;
-            if (!parent || parent.querySelector('.agy-voice-btn')) return;
+            if (!parent) return;
+
+            // If an old button exists, remove it to attach updated handler
+            const oldBtn = parent.querySelector('.agy-voice-btn');
+            if (oldBtn) {
+                return; // already attached
+            }
 
             const voiceBtn = document.createElement('button');
+            voiceBtn.type = 'button';
             voiceBtn.className = copyBtn.className + ' agy-voice-btn';
             voiceBtn.setAttribute('aria-label', 'Speak message');
             voiceBtn.setAttribute('title', "Ovozda o'qish (TTS)");
@@ -51,9 +58,10 @@ INJECTION_JS = r"""
                 </svg>
             `;
 
-            voiceBtn.onclick = async (e) => {
+            voiceBtn.addEventListener('click', async (e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                e.stopImmediatePropagation();
 
                 const originalColor = voiceBtn.style.color;
                 voiceBtn.style.color = '#8b5cf6'; // Violet pulse
@@ -83,7 +91,7 @@ INJECTION_JS = r"""
                 setTimeout(() => {
                     voiceBtn.style.color = originalColor;
                 }, 2000);
-            };
+            }, true);
 
             parent.insertBefore(voiceBtn, copyBtn);
         });
@@ -98,6 +106,7 @@ INJECTION_JS = r"""
     });
 
     observer.observe(document.body, { childList: true, subtree: true });
+    window.__agy_voice_observer = observer;
     return "Injected successfully";
 })()
 """
@@ -110,11 +119,9 @@ async def get_main_page_ws_url(port: int) -> str | None:
             async with session.get(url, timeout=3) as resp:
                 if resp.status == 200:
                     targets = await resp.json()
-                    # Find page target that matches the Antigravity main UI
                     for target in targets:
                         if target.get("type") == "page" and "Antigravity" in target.get("title", ""):
                             return target.get("webSocketDebuggerUrl")
-                    # Fallback to any valid page
                     for target in targets:
                         if target.get("type") == "page" and target.get("webSocketDebuggerUrl"):
                             return target.get("webSocketDebuggerUrl")
@@ -123,10 +130,7 @@ async def get_main_page_ws_url(port: int) -> str | None:
     return None
 
 
-_last_injected_url = None
-
 async def inject_into_antigravity():
-    global _last_injected_url
     port, _ = get_devtools_info()
     if not port:
         return False
@@ -149,9 +153,6 @@ async def inject_into_antigravity():
             res = await ws.recv()
             data = json.loads(res)
             result_val = data.get("result", {}).get("result", {}).get("value")
-            if result_val and result_val != "Already injected":
-                print(f"[UI Injector] Antigravity chat interfeysiga ovoz tugmasi qo'shildi ({result_val})")
-            _last_injected_url = ws_url
             return True
     except Exception:
         return False
@@ -159,7 +160,6 @@ async def inject_into_antigravity():
 
 async def run_injector_daemon():
     """Continuously ensures the buttons remain injected across window reloads."""
-    print("[UI Injector] Fon kuzatuvi ishga tushdi...")
     while True:
         try:
             await inject_into_antigravity()
