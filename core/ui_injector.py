@@ -213,10 +213,12 @@ INJECTION_JS = r"""
             const parent = copyBtn.parentElement;
             if (!parent) return;
 
-            let voiceBtn = parent.querySelector('.agy-voice-btn');
-            if (voiceBtn) return;
+            const oldVoiceBtn = parent.querySelector('.agy-voice-btn');
+            if (oldVoiceBtn) {
+                oldVoiceBtn.remove();
+            }
 
-            voiceBtn = document.createElement('button');
+            const voiceBtn = document.createElement('button');
             voiceBtn.type = 'button';
             voiceBtn.className = copyBtn.className + ' agy-voice-btn';
             voiceBtn.setAttribute('aria-label', 'Speak message');
@@ -245,13 +247,16 @@ INJECTION_JS = r"""
                     await fetch('http://127.0.0.1:8765/api/stop', { method: 'POST', mode: 'cors' });
                 }
 
-                // Get container text
+                // Get container text without code blocks
                 const container = voiceBtn.closest('.scroll-mt-4');
                 let text = "";
-                if (container && container.children.length >= 2) {
-                    text = container.children[1].innerText || "";
-                } else if (container) {
-                    text = container.innerText || "";
+                let targetElem = (container && container.children.length >= 2) ? container.children[1] : container;
+                if (targetElem) {
+                    const clone = targetElem.cloneNode(true);
+                    // Completely remove all code blocks (<pre>) so they are never read aloud
+                    clone.querySelectorAll('pre, [data-testid*="code-block"], .code-block, [class*="code-block"]').forEach(el => el.remove());
+                    clone.querySelectorAll('button[aria-label*="Copy code" i]').forEach(el => el.remove());
+                    text = clone.innerText || "";
                 }
 
                 text = text.replace(/^Agent said\s*/i, '').replace(/^Worked for[^\n]*\n+/i, '').trim();

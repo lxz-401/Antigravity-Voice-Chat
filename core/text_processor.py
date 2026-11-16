@@ -18,15 +18,12 @@ def clean_markdown_for_speech(text: str, skip_code: bool = True) -> str:
     text = re.sub(r"<thinking>.*?</thinking>", "", text, flags=re.DOTALL)
     text = re.sub(r"<[^>]+>", "", text)
 
-    # Handle fenced code blocks (```lang ... ```)
+    # Handle fenced code blocks (```lang ... ``` or ~~~lang ... ~~~)
     if skip_code:
-        def replace_code_block(match):
-            lang = match.group(1) or ""
-            lang_clean = lang.strip().lower()
-            if lang_clean:
-                return f" [bu yerda {lang_clean} kodi keltirilgan] "
-            return " [kod namunasi] "
-        text = re.sub(r"```([a-zA-Z0-9_\-\+\#]*)\n(.*?)```", replace_code_block, text, flags=re.DOTALL)
+        # Completely remove code blocks so they are not read aloud
+        text = re.sub(r"```[a-zA-Z0-9_\-\+\#]*\n(.*?)```", " ", text, flags=re.DOTALL)
+        text = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
+        text = re.sub(r"~~~.*?~~~", " ", text, flags=re.DOTALL)
     else:
         text = re.sub(r"```[a-zA-Z0-9_\-\+\#]*\n(.*?)```", r"\1", text, flags=re.DOTALL)
 
