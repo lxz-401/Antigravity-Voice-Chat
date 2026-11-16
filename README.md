@@ -79,3 +79,16 @@ Web-panel orqali quyidagilarni o‘zgartirish mumkin:
 2. **Auto-detect Language:** O‘zbekcha, Ruscha yoki Inglizcha matnni o‘zi aniqlab, mos ovozda o‘qiydi.
 3. **Clean Code:** Kod qismlarini o‘tkazib yuborib, faqat tushuntirish matnini o‘qiydi.
 4. **Ovoz Tezligi:** -40% dan +60% gacha sozlash.
+
+
+## Regression testlari
+
+Muhitdagi kutubxonalar va Chrome/Chromium bilan:
+
+```bash
+.venv/bin/python -m unittest discover -s tests -v
+# Brauzer PATH orqali topilmasa:
+CHROME_BIN=/opt/google/chrome/chrome .venv/bin/python -m unittest discover -s tests -v
+```
+
+Testlar haqiqiy brauzerda DOM o‘zgarishidan keyin interfeys javob berishini, takroriy injection bitta WebSocket va mavjud ovoz tugmalarini saqlashini, yangi xabarlarga tugma qo‘shilishini va playback boshqaruvlarini tekshiradi. Brauzer o‘rnatilmagan bo‘lsa, brauzer testlari o‘tkazib yuboriladi.

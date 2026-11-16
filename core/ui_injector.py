@@ -29,6 +29,11 @@ def get_devtools_info():
 
 INJECTION_JS = r"""
 (() => {
+    const VERSION = 2;
+    if (window.__agy_voice_controller?.version === VERSION) {
+        return "Voice controls already installed";
+    }
+    window.__agy_voice_controller?.dispose();
     if (window.__agy_voice_observer) {
         window.__agy_voice_observer.disconnect();
     }
@@ -57,7 +62,11 @@ INJECTION_JS = r"""
         </svg>
     `;
 
-    let currentState = "idle"; // "speaking", "paused", "idle"
+    let disposed = false;
+    let socket = null;
+    let reconnectTimer = null;
+    let injectionTimer = null;
+    let currentState = null; // "speaking", "paused", "idle"
     let currentSpeakingBtn = null;
 
     // Create or update the floating control widget
@@ -159,6 +168,7 @@ INJECTION_JS = r"""
     }
 
     function setPlaybackState(state, activeBtn = null) {
+        if (disposed || (state === currentState && (!activeBtn || activeBtn === currentSpeakingBtn))) return;
         currentState = state;
         updateFloatingPill(state);
 
@@ -189,9 +199,15 @@ INJECTION_JS = r"""
     }
 
     // Connect to WebSocket to keep in sync with audio engine status
+    function scheduleReconnect() {
+        if (!disposed) reconnectTimer = setTimeout(initWS, 3000);
+    }
+
     function initWS() {
+        if (disposed) return;
         try {
             const ws = new WebSocket('ws://127.0.0.1:8765/ws');
+            socket = ws;
             ws.onmessage = (event) => {
                 try {
                     const data = JSON.parse(event.data);
@@ -200,9 +216,9 @@ INJECTION_JS = r"""
                     }
                 } catch (e) {}
             };
-            ws.onclose = () => setTimeout(initWS, 3000);
+            ws.onclose = scheduleReconnect;
         } catch (e) {
-            setTimeout(initWS, 3000);
+            scheduleReconnect();
         }
     }
     initWS();
@@ -214,9 +230,7 @@ INJECTION_JS = r"""
             if (!parent) return;
 
             const oldVoiceBtn = parent.querySelector('.agy-voice-btn');
-            if (oldVoiceBtn) {
-                oldVoiceBtn.remove();
-            }
+            if (oldVoiceBtn) return;
 
             const voiceBtn = document.createElement('button');
             voiceBtn.type = 'button';
@@ -280,14 +294,43 @@ INJECTION_JS = r"""
         });
     }
 
-    injectVoiceButtons();
-
     const observer = new MutationObserver(() => {
-        injectVoiceButtons();
+        if (disposed || injectionTimer !== null) return;
+        // Yield to rendering and combine streaming/React mutations into one scan.
+        injectionTimer = setTimeout(scan, 50);
     });
-
-    observer.observe(document.body, { childList: true, subtree: true });
+    const observe = () => observer.observe(document.body, { childList: true, subtree: true });
+    function scan() {
+        injectionTimer = null;
+        if (disposed) return;
+        // Our own button insertion must not schedule another observer callback.
+        observer.disconnect();
+        try {
+            injectVoiceButtons();
+        } finally {
+            if (!disposed) observe();
+        }
+    }
+    window.__agy_voice_controller = {
+        version: VERSION,
+        dispose() {
+            disposed = true;
+            observer.disconnect();
+            clearTimeout(injectionTimer);
+            clearTimeout(reconnectTimer);
+            if (socket) {
+                socket.onclose = null;
+                socket.onmessage = null;
+                socket.close();
+            }
+            document.querySelectorAll('.agy-voice-btn').forEach(btn => btn.remove());
+            document.getElementById('agy-floating-control-pill')?.remove();
+            delete window.__agy_voice_controller;
+        }
+    };
     window.__agy_voice_observer = observer;
+    setPlaybackState("idle");
+    scan();
     return "Injected with Pause/Resume and MPRIS controls successfully";
 })()
 """
@@ -301,10 +344,10 @@ async def get_main_page_ws_url(port: int) -> str | None:
                 if resp.status == 200:
                     targets = await resp.json()
                     for target in targets:
-                        if target.get("type") == "page" and "Antigravity" in target.get("title", ""):
-                            return target.get("webSocketDebuggerUrl")
-                    for target in targets:
-                        if target.get("type") == "page" and target.get("webSocketDebuggerUrl"):
+                        if (
+                            target.get("type") == "page"
+                            and target.get("url", "").startswith("https://127.0.0.1:")
+                        ):
                             return target.get("webSocketDebuggerUrl")
     except Exception:
         pass
@@ -331,9 +374,12 @@ async def inject_into_antigravity():
                 }
             }
             await ws.send(json.dumps(payload))
-            res = await ws.recv()
-            data = json.loads(res)
-            return True
+            async with asyncio.timeout(5):
+                while True:
+                    data = json.loads(await ws.recv())
+                    if data.get("id") == payload["id"]:
+                        result = data.get("result", {})
+                        return not (data.get("error") or result.get("exceptionDetails"))
     except Exception:
         return False
 
