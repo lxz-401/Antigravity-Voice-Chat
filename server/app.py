@@ -213,6 +213,24 @@ async def stop_playback():
     return {"status": "stopped"}
 
 
+@app.post("/api/pause")
+async def pause_playback():
+    tts_engine.pause()
+    return {"status": "paused"}
+
+
+@app.post("/api/resume")
+async def resume_playback():
+    tts_engine.resume()
+    return {"status": "resumed"}
+
+
+@app.post("/api/toggle-pause")
+async def toggle_pause_playback():
+    tts_engine.toggle_pause()
+    return {"status": "toggled"}
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()

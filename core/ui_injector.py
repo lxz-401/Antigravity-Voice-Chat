@@ -1,7 +1,7 @@
 """
 UI Injector for Antigravity Desktop.
-Injects a native speaker button next to the 'Copy' and 'Thumbs' buttons
-and a floating STOP button in Antigravity's chat interface via Chrome DevTools Protocol (CDP).
+Injects native speaker, pause, resume, and stop controls in Antigravity's chat interface
+via Chrome DevTools Protocol (CDP).
 """
 
 import asyncio
@@ -29,7 +29,6 @@ def get_devtools_info():
 
 INJECTION_JS = r"""
 (() => {
-    // Disconnect previous observer if any
     if (window.__agy_voice_observer) {
         window.__agy_voice_observer.disconnect();
     }
@@ -40,22 +39,34 @@ INJECTION_JS = r"""
         </svg>
     `;
 
+    const PAUSE_ICON = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" class="h-4 w-4">
+            <path d="M520-200v-560h240v560H520Zm-320 0v-560h240v560H200Z"/>
+        </svg>
+    `;
+
+    const RESUME_ICON = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" class="h-4 w-4">
+            <path d="M320-200v-560l440 280-440 280Z"/>
+        </svg>
+    `;
+
     const STOP_ICON = `
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" class="h-4 w-4">
             <rect x="240" y="-720" width="480" height="480" rx="80"/>
         </svg>
     `;
 
-    let isSpeaking = false;
+    let currentState = "idle"; // "speaking", "paused", "idle"
     let currentSpeakingBtn = null;
 
-    // Manage Floating Stop Pill
-    function updateFloatingStopPill(speaking) {
-        let pill = document.getElementById('agy-floating-stop-pill');
-        if (speaking) {
+    // Create or update the floating control widget
+    function updateFloatingPill(state) {
+        let pill = document.getElementById('agy-floating-control-pill');
+        if (state === "speaking" || state === "paused") {
             if (!pill) {
                 pill = document.createElement('div');
-                pill.id = 'agy-floating-stop-pill';
+                pill.id = 'agy-floating-control-pill';
                 pill.style.cssText = `
                     position: fixed;
                     bottom: 90px;
@@ -63,33 +74,81 @@ INJECTION_JS = r"""
                     z-index: 999999;
                     display: flex;
                     align-items: center;
-                    gap: 8px;
-                    padding: 8px 16px;
+                    gap: 6px;
+                    padding: 6px 12px;
                     background: #181b22;
-                    border: 1px solid rgba(239, 68, 68, 0.6);
-                    border-radius: 20px;
-                    color: #fca5a5;
-                    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6), 0 0 10px rgba(239, 68, 68, 0.25);
+                    border: 1px solid rgba(139, 92, 246, 0.4);
+                    border-radius: 24px;
+                    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6), 0 0 10px rgba(139, 92, 246, 0.2);
                     font-family: inherit;
+                    user-select: none;
+                `;
+
+                // Pause / Resume Button
+                const btnPause = document.createElement('button');
+                btnPause.id = 'agy-pill-pause-btn';
+                btnPause.type = 'button';
+                btnPause.style.cssText = `
+                    display: flex;
+                    align-items: center;
+                    gap: 5px;
+                    background: rgba(139, 92, 246, 0.2);
+                    border: 1px solid rgba(139, 92, 246, 0.5);
+                    border-radius: 16px;
+                    color: #c4b5fd;
+                    padding: 4px 10px;
                     font-size: 12px;
                     font-weight: 600;
                     cursor: pointer;
-                    user-select: none;
-                    transition: transform 0.15s ease, background 0.15s ease;
+                    transition: all 0.15s ease;
                 `;
-                pill.innerHTML = `
-                    <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#ef4444;box-shadow:0 0 6px #ef4444;"></span>
-                    ${STOP_ICON}
-                    <span>Ovozni to'xtatish</span>
-                `;
-                pill.onmouseenter = () => { pill.style.background = '#281c20'; pill.style.transform = 'scale(1.04)'; };
-                pill.onmouseleave = () => { pill.style.background = '#181b22'; pill.style.transform = 'scale(1)'; };
-                pill.onclick = (e) => {
+                btnPause.onclick = async (e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    stopSpeech();
+                    await fetch('http://127.0.0.1:8765/api/toggle-pause', { method: 'POST', mode: 'cors' });
                 };
+
+                // Stop Button
+                const btnStop = document.createElement('button');
+                btnStop.id = 'agy-pill-stop-btn';
+                btnStop.type = 'button';
+                btnStop.style.cssText = `
+                    display: flex;
+                    align-items: center;
+                    gap: 5px;
+                    background: rgba(239, 68, 68, 0.15);
+                    border: 1px solid rgba(239, 68, 68, 0.4);
+                    border-radius: 16px;
+                    color: #fca5a5;
+                    padding: 4px 10px;
+                    font-size: 12px;
+                    font-weight: 600;
+                    cursor: pointer;
+                    transition: all 0.15s ease;
+                `;
+                btnStop.innerHTML = `${STOP_ICON} <span>To'xtatish</span>`;
+                btnStop.onclick = async (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    await fetch('http://127.0.0.1:8765/api/stop', { method: 'POST', mode: 'cors' });
+                };
+
+                pill.appendChild(btnPause);
+                pill.appendChild(btnStop);
                 document.body.appendChild(pill);
+            }
+
+            const btnPause = document.getElementById('agy-pill-pause-btn');
+            if (btnPause) {
+                if (state === "speaking") {
+                    btnPause.innerHTML = `${PAUSE_ICON} <span>Pauza</span>`;
+                    btnPause.style.color = '#c4b5fd';
+                    btnPause.style.background = 'rgba(139, 92, 246, 0.2)';
+                } else {
+                    btnPause.innerHTML = `${RESUME_ICON} <span>Davom ettirish</span>`;
+                    btnPause.style.color = '#fef08a';
+                    btnPause.style.background = 'rgba(234, 179, 8, 0.2)';
+                }
             }
             pill.style.display = 'flex';
         } else {
@@ -99,37 +158,33 @@ INJECTION_JS = r"""
         }
     }
 
-    async function stopSpeech() {
-        try {
-            await fetch('http://127.0.0.1:8765/api/stop', {
-                method: 'POST',
-                mode: 'cors'
-            });
-        } catch (err) {
-            console.error('[Voice TTS] Stop error:', err);
-        }
-        setPlaybackState(false);
-    }
+    function setPlaybackState(state, activeBtn = null) {
+        currentState = state;
+        updateFloatingPill(state);
 
-    function setPlaybackState(speaking, activeBtn = null) {
-        isSpeaking = speaking;
-        updateFloatingStopPill(speaking);
-
-        if (!speaking) {
-            // Restore all buttons to idle speaker icon
+        if (state === "idle") {
             document.querySelectorAll('.agy-voice-btn').forEach(btn => {
                 btn.innerHTML = SPEAKER_ICON;
                 btn.style.color = '';
                 btn.setAttribute('title', "Ovozda o'qish (TTS)");
-                btn.setAttribute('aria-label', 'Speak message');
             });
             currentSpeakingBtn = null;
-        } else if (activeBtn) {
-            currentSpeakingBtn = activeBtn;
-            activeBtn.innerHTML = STOP_ICON;
-            activeBtn.style.color = '#ef4444'; // Red active stop color
-            activeBtn.setAttribute('title', "To'xtatish (Stop)");
-            activeBtn.setAttribute('aria-label', 'Stop speech');
+        } else if (state === "speaking") {
+            const btn = activeBtn || currentSpeakingBtn;
+            if (btn) {
+                currentSpeakingBtn = btn;
+                btn.innerHTML = PAUSE_ICON;
+                btn.style.color = '#8b5cf6'; // Violet active pause
+                btn.setAttribute('title', "Pauza qilish");
+            }
+        } else if (state === "paused") {
+            const btn = activeBtn || currentSpeakingBtn;
+            if (btn) {
+                currentSpeakingBtn = btn;
+                btn.innerHTML = RESUME_ICON;
+                btn.style.color = '#eab308'; // Amber resume
+                btn.setAttribute('title', "Davom ettirish");
+            }
         }
     }
 
@@ -141,11 +196,7 @@ INJECTION_JS = r"""
                 try {
                     const data = JSON.parse(event.data);
                     if (data.type === 'status') {
-                        if (data.state === 'speaking') {
-                            setPlaybackState(true, currentSpeakingBtn);
-                        } else if (data.state === 'idle') {
-                            setPlaybackState(false);
-                        }
+                        setPlaybackState(data.state);
                     }
                 } catch (e) {}
             };
@@ -163,7 +214,7 @@ INJECTION_JS = r"""
             if (!parent) return;
 
             let voiceBtn = parent.querySelector('.agy-voice-btn');
-            if (voiceBtn) return; // already present
+            if (voiceBtn) return;
 
             voiceBtn = document.createElement('button');
             voiceBtn.type = 'button';
@@ -178,15 +229,20 @@ INJECTION_JS = r"""
                 e.stopPropagation();
                 e.stopImmediatePropagation();
 
-                // If currently speaking, this button acts as STOP!
-                if (isSpeaking && currentSpeakingBtn === voiceBtn) {
-                    await stopSpeech();
-                    return;
+                // If currently speaking or paused for THIS button, toggle pause/resume!
+                if (currentSpeakingBtn === voiceBtn) {
+                    if (currentState === "speaking") {
+                        await fetch('http://127.0.0.1:8765/api/pause', { method: 'POST', mode: 'cors' });
+                        return;
+                    } else if (currentState === "paused") {
+                        await fetch('http://127.0.0.1:8765/api/resume', { method: 'POST', mode: 'cors' });
+                        return;
+                    }
                 }
 
-                // If something else was speaking, stop it first
-                if (isSpeaking) {
-                    await stopSpeech();
+                // If another message was playing, stop it first
+                if (currentState !== "idle") {
+                    await fetch('http://127.0.0.1:8765/api/stop', { method: 'POST', mode: 'cors' });
                 }
 
                 // Get container text
@@ -200,7 +256,7 @@ INJECTION_JS = r"""
 
                 text = text.replace(/^Agent said\s*/i, '').replace(/^Worked for[^\n]*\n+/i, '').trim();
 
-                setPlaybackState(true, voiceBtn);
+                setPlaybackState("speaking", voiceBtn);
 
                 try {
                     await fetch('http://127.0.0.1:8765/api/speak', {
@@ -211,7 +267,7 @@ INJECTION_JS = r"""
                     });
                 } catch (err) {
                     console.error('[Voice TTS] Error sending speech request:', err);
-                    setPlaybackState(false);
+                    setPlaybackState("idle");
                 }
             }, true);
 
@@ -227,7 +283,7 @@ INJECTION_JS = r"""
 
     observer.observe(document.body, { childList: true, subtree: true });
     window.__agy_voice_observer = observer;
-    return "Injected with Stop feature successfully";
+    return "Injected with Pause/Resume and MPRIS controls successfully";
 })()
 """
 

@@ -1,44 +1,88 @@
 """
 TTS Engine for Antigravity Voice Chat.
-Handles speech synthesis using Edge-TTS and audio playback with interrupt support.
+Handles speech synthesis using Edge-TTS, playback via GStreamer AudioPlayer,
+and registers MPRIS D-Bus interface for desktop media extensions and media keys.
 """
 
 import asyncio
 import os
-import signal
-import subprocess
 import tempfile
 from typing import Optional, Callable
+
+from core.audio_player import AudioPlayer
+from core.mpris_server import MPRISServer
 
 
 class TTSEngine:
     def __init__(self):
-        self.current_process: Optional[subprocess.Popen] = None
+        self.player = AudioPlayer()
+        self.mpris = MPRISServer()
+
         self.is_speaking = False
         self.current_voice = "uz-UZ-SardorNeural"
-        self.rate = "+0%"  # e.g., "+20%", "-10%"
+        self.rate = "+0%"
         self.volume = "+0%"
+        self.current_text: Optional[str] = None
         self.on_state_change: Optional[Callable[[str, Optional[str]], None]] = None
         self._playback_lock = asyncio.Lock()
+
+        # Connect player callbacks
+        self.player.on_complete = self._on_playback_complete
+        self.player.on_state_change = self._on_player_state_change
+
+        # Connect MPRIS D-Bus method callbacks
+        self.mpris.on_play_pause = self.toggle_pause
+        self.mpris.on_pause = self.pause
+        self.mpris.on_play = self.resume
+        self.mpris.on_stop = self.stop
+
+    def _on_playback_complete(self):
+        self.is_speaking = False
+        self.current_text = None
+        self.mpris.update_state("Stopped")
+        self._notify_state("idle", None)
+
+    def _on_player_state_change(self, player_state: str):
+        if player_state == "playing":
+            self.mpris.update_state("Playing")
+            self._notify_state("speaking", self.current_text)
+        elif player_state == "paused":
+            self.mpris.update_state("Paused")
+            self._notify_state("paused", self.current_text)
+        elif player_state == "stopped":
+            self.mpris.update_state("Stopped")
+            self._notify_state("idle", None)
 
     def set_voice(self, voice: str):
         self.current_voice = voice
 
     def set_rate(self, rate_percentage: int):
-        # Format as '+20%' or '-10%'
         sign = "+" if rate_percentage >= 0 else ""
         self.rate = f"{sign}{rate_percentage}%"
 
+    def pause(self):
+        """Pauses currently playing speech."""
+        if self.player.is_playing and not self.player.is_paused:
+            self.player.pause()
+
+    def resume(self):
+        """Resumes paused speech from the exact position."""
+        if self.player.is_paused:
+            self.player.resume()
+
+    def toggle_pause(self):
+        """Toggles between pause and resume."""
+        if self.player.is_paused:
+            self.resume()
+        elif self.player.is_playing:
+            self.pause()
+
     def stop(self):
-        """Immediately stops any currently playing audio."""
-        if self.current_process:
-            try:
-                self.current_process.terminate()
-                self.current_process.kill()
-            except Exception:
-                pass
-            self.current_process = None
+        """Immediately stops speech playback."""
+        self.player.stop()
         self.is_speaking = False
+        self.current_text = None
+        self.mpris.update_state("Stopped")
         self._notify_state("idle", None)
 
     def _notify_state(self, state: str, text: Optional[str] = None):
@@ -57,14 +101,17 @@ class TTSEngine:
             return False
 
         async with self._playback_lock:
-            # Stop any ongoing playback
             self.stop()
 
             selected_voice = voice or self.current_voice
             self.is_speaking = True
+            self.current_text = text
             self._notify_state("generating", text)
 
-            # Generate temporary mp3 file
+            # Update MPRIS metadata
+            artist_label = "Antigravity AI (Sardor)" if "Sardor" in selected_voice else "Antigravity AI (Madina)"
+            self.mpris.update_state("Playing", title=text, artist=artist_label)
+
             temp_file = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
             temp_path = temp_file.name
             temp_file.close()
@@ -80,32 +127,13 @@ class TTSEngine:
                 await communicate.save(temp_path)
 
                 if not os.path.exists(temp_path) or os.path.getsize(temp_path) == 0:
-                    self.is_speaking = False
-                    self._notify_state("idle", None)
+                    self.stop()
                     return False
 
-                # Play audio using ffplay
-                self._notify_state("speaking", text)
-                self.current_process = subprocess.Popen(
-                    ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", temp_path],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL
-                )
-
-                # Wait for ffplay in a background thread without blocking event loop
-                loop = asyncio.get_running_loop()
-                await loop.run_in_executor(None, self.current_process.wait)
-
+                # Play via GStreamer
+                self.player.play(temp_path)
                 return True
             except Exception as e:
                 print(f"[TTSEngine] Error during speech synthesis: {e}")
+                self.stop()
                 return False
-            finally:
-                self.is_speaking = False
-                self.current_process = None
-                self._notify_state("idle", None)
-                try:
-                    if os.path.exists(temp_path):
-                        os.remove(temp_path)
-                except Exception:
-                    pass
