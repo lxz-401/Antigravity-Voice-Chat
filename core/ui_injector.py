@@ -29,7 +29,7 @@ def get_devtools_info():
 
 INJECTION_JS = r"""
 (() => {
-    const VERSION = 3;
+    const VERSION = 4;
     if (window.__agy_voice_controller?.version === VERSION) {
         return "Voice controls already installed";
     }
@@ -268,8 +268,8 @@ INJECTION_JS = r"""
                 let text = "";
                 if (targetElem) {
                     const clone = targetElem.cloneNode(true);
-                    // Completely remove style, script, code blocks, svgs, buttons, sr-only headers, and tool widgets
-                    clone.querySelectorAll('style, script, pre, code, [data-testid*="code-block"], .code-block, [class*="code-block"], svg, button, .sr-only, [aria-hidden="true"]').forEach(el => el.remove());
+                    // Completely remove style, script, fenced code blocks (<pre>), svgs, buttons, sr-only headers, and tool widgets (preserve inline <code>)
+                    clone.querySelectorAll('style, script, pre, [data-testid*="code-block"], .code-block, [class*="code-block"], svg, button, .sr-only, [aria-hidden="true"]').forEach(el => el.remove());
                     text = clone.innerText || "";
                 }
 

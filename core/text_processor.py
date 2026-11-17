@@ -44,18 +44,23 @@ def clean_markdown_for_speech(text: str, skip_code: bool = True) -> str:
     text = re.sub(r"<thinking[^>]*>.*?</thinking>", "", text, flags=re.DOTALL | re.IGNORECASE)
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
     text = re.sub(r"@media[^{]+{[^}]+{[^}]+}[^}]*}", "", text, flags=re.DOTALL)
-    text = re.sub(r"<[^>]+>", "", text)
 
     # Handle fenced code blocks (```lang ... ``` or ~~~lang ... ~~~)
     if skip_code:
-        # Completely remove code blocks so they are not read aloud
+        # Completely remove multi-line code blocks so they are not read aloud
         text = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
         text = re.sub(r"~~~.*?~~~", " ", text, flags=re.DOTALL)
-        # Remove inline code snippets that look like technical commands or code
-        text = re.sub(r"`[^`\n]+`", " ", text)
     else:
         text = re.sub(r"```[a-zA-Z0-9_\-\+\#]*\n(.*?)```", r"\1", text, flags=re.DOTALL)
-        text = re.sub(r"`([^`]+)`", r"\1", text)
+
+    # Preserve inline code words (e.g. `<pre>`, `start.sh`) by stripping backticks
+    text = re.sub(r"`([^`]+)`", r"\1", text)
+
+    # Convert tag mentions (e.g. <pre> -> pre, <code> -> code) so they are spoken naturally
+    text = re.sub(r"</[a-zA-Z0-9_\-]+>", "", text)
+    text = re.sub(r"<([a-zA-Z0-9_\-]+)>", r"\1", text)
+    # Remove any remaining HTML tags with attributes (e.g. <div class="...">)
+    text = re.sub(r"<[^>]+>", "", text)
 
     # Remove UI artifacts from Antigravity DOM or chat logs
     text = re.sub(r"^(Agent|You)\s+said\b.*$", "", text, flags=re.MULTILINE | re.IGNORECASE)
