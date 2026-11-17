@@ -17,6 +17,12 @@ Gst.init(None)
 class AudioPlayer:
     def __init__(self):
         self.playbin = Gst.ElementFactory.make("playbin", "audio_player")
+        
+        # Explicitly use pulsesink for clean, stutter-free playback on PipeWire/PulseAudio/Bluetooth
+        sink = Gst.ElementFactory.make("pulsesink", "pulse_sink")
+        if sink:
+            self.playbin.set_property("audio-sink", sink)
+
         self.bus = self.playbin.get_bus()
         self.bus.add_signal_watch()
         self.bus.connect("message", self._on_bus_message)

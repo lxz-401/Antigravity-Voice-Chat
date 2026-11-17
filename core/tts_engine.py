@@ -11,6 +11,7 @@ from typing import Optional, Callable
 
 from core.audio_player import AudioPlayer
 from core.mpris_server import MPRISServer
+from core.text_processor import transliterate_uzbek_cyrillic
 
 
 class TTSEngine:
@@ -118,8 +119,12 @@ class TTSEngine:
 
             try:
                 import edge_tts
+                text_to_speak = text
+                if "uz-UZ" in selected_voice:
+                    text_to_speak = transliterate_uzbek_cyrillic(text_to_speak)
+
                 communicate = edge_tts.Communicate(
-                    text=text,
+                    text=text_to_speak,
                     voice=selected_voice,
                     rate=self.rate,
                     volume=self.volume

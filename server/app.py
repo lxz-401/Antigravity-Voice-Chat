@@ -70,6 +70,9 @@ current_state = "idle"
 active_websockets: Set[WebSocket] = set()
 
 
+main_loop: asyncio.AbstractEventLoop = None
+
+
 async def broadcast_status():
     payload = {
         "type": "status",
@@ -93,7 +96,13 @@ def on_engine_state_change(new_state: str, text: str = None):
     current_state = new_state
     if text:
         last_spoken_text = text
-    asyncio.create_task(broadcast_status())
+    if main_loop and main_loop.is_running():
+        asyncio.run_coroutine_threadsafe(broadcast_status(), main_loop)
+    else:
+        try:
+            asyncio.create_task(broadcast_status())
+        except Exception:
+            pass
 
 
 tts_engine.on_state_change = on_engine_state_change
@@ -132,6 +141,8 @@ watcher.on_new_response = handle_new_ai_response
 
 @app.on_event("startup")
 async def startup_event():
+    global main_loop
+    main_loop = asyncio.get_running_loop()
     # Start background watcher
     asyncio.create_task(watcher.start())
     # Start UI injector daemon (adds speaker button next to Copy in Antigravity chat)
@@ -193,7 +204,9 @@ class SpeakRequest(BaseModel):
 
 @app.post("/api/speak")
 async def manual_speak(req: SpeakRequest):
-    cleaned = clean_markdown_for_speech(req.text)
+    cleaned = clean_markdown_for_speech(req.text, skip_code=settings.clean_code)
+    if not cleaned:
+        return {"status": "empty"}
     asyncio.create_task(tts_engine.speak(cleaned, voice=req.voice or settings.voice))
     return {"status": "started"}
 

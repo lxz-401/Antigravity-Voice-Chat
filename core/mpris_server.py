@@ -143,13 +143,9 @@ class MPRISServer:
             }
             invalidated_props = []
 
-            builder = GLib.VariantBuilder(GLib.VariantType("a{sv}"))
-            for k, v in changed_props.items():
-                builder.add_value(GLib.Variant("{sv}", (k, v)))
-
             params = GLib.Variant(
                 "(sa{sv}as)",
-                ("org.mpris.MediaPlayer2.Player", builder.end(), invalidated_props)
+                ("org.mpris.MediaPlayer2.Player", changed_props, invalidated_props)
             )
 
             self._conn.emit_signal(

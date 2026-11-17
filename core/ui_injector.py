@@ -29,7 +29,7 @@ def get_devtools_info():
 
 INJECTION_JS = r"""
 (() => {
-    const VERSION = 2;
+    const VERSION = 3;
     if (window.__agy_voice_controller?.version === VERSION) {
         return "Voice controls already installed";
     }
@@ -261,19 +261,26 @@ INJECTION_JS = r"""
                     await fetch('http://127.0.0.1:8765/api/stop', { method: 'POST', mode: 'cors' });
                 }
 
-                // Get container text without code blocks
+                // Get container text cleanly without code, styling, or UI artifacts
                 const container = voiceBtn.closest('.scroll-mt-4');
+                const mdRoot = container ? container.querySelector('[data-markdown-root]') : null;
+                let targetElem = mdRoot || ((container && container.children.length >= 2) ? container.children[1] : container);
                 let text = "";
-                let targetElem = (container && container.children.length >= 2) ? container.children[1] : container;
                 if (targetElem) {
                     const clone = targetElem.cloneNode(true);
-                    // Completely remove all code blocks (<pre>) so they are never read aloud
-                    clone.querySelectorAll('pre, [data-testid*="code-block"], .code-block, [class*="code-block"]').forEach(el => el.remove());
-                    clone.querySelectorAll('button[aria-label*="Copy code" i]').forEach(el => el.remove());
+                    // Completely remove style, script, code blocks, svgs, buttons, sr-only headers, and tool widgets
+                    clone.querySelectorAll('style, script, pre, code, [data-testid*="code-block"], .code-block, [class*="code-block"], svg, button, .sr-only, [aria-hidden="true"]').forEach(el => el.remove());
                     text = clone.innerText || "";
                 }
 
-                text = text.replace(/^Agent said\s*/i, '').replace(/^Worked for[^\n]*\n+/i, '').trim();
+                // Clean CSS comments, headers, and UI metrics
+                text = text.replace(/\/\*[\s\S]*?\*\//g, '');
+                text = text.replace(/^(Agent|You)\s+said\b[^\n]*\n*/gim, '');
+                text = text.replace(/^(Worked|Thought)\s+for\s+[^\n]*\n*/gim, '');
+                text = text.replace(/^\d+\s+(seconds?|minutes?|hours?|days?|[smhd])\s+ago[^\n]*\n*/gim, '');
+                text = text.replace(/^\d+\s+files?\s+changed[^\n]*\n*/gim, '');
+                text = text.replace(/^\s*Review\s*$/gim, '');
+                text = text.trim();
 
                 setPlaybackState("speaking", voiceBtn);
 
@@ -344,9 +351,12 @@ async def get_main_page_ws_url(port: int) -> str | None:
                 if resp.status == 200:
                     targets = await resp.json()
                     for target in targets:
-                        if (
-                            target.get("type") == "page"
-                            and target.get("url", "").startswith("https://127.0.0.1:")
+                        t_type = target.get("type")
+                        t_url = target.get("url", "")
+                        t_title = target.get("title", "")
+                        if t_type == "page" and (
+                            t_url.startswith("https://127.0.0.1:")
+                            or "antigravity" in t_title.lower()
                         ):
                             return target.get("webSocketDebuggerUrl")
     except Exception:
