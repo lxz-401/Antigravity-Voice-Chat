@@ -17,6 +17,7 @@ from core.text_processor import clean_markdown_for_speech, detect_language, get_
 from core.tts_engine import TTSEngine
 from core.transcript_watcher import TranscriptWatcher
 from core.ui_injector import run_injector_daemon
+from core.opencode_proxy import start_proxy_server, stop_proxy_server
 
 app = FastAPI(title="Antigravity Voice Chat")
 
@@ -147,17 +148,29 @@ async def startup_event():
     asyncio.create_task(watcher.start())
     # Start UI injector daemon (adds speaker button next to Copy in Antigravity chat)
     asyncio.create_task(run_injector_daemon())
+    # Start OpenCode Web transparent reverse proxy on port 49375
+    asyncio.create_task(start_proxy_server())
 
 
 @app.on_event("shutdown")
 def shutdown_event():
     watcher.stop()
     tts_engine.stop()
+    try:
+        asyncio.create_task(stop_proxy_server())
+    except Exception:
+        pass
 
 
 @app.get("/")
 async def root():
     return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+
+
+@app.api_route("/opencode-voice.user.js", methods=["GET", "HEAD"])
+async def get_opencode_userscript():
+    userscript_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "opencode-voice.user.js")
+    return FileResponse(userscript_path, media_type="text/javascript")
 
 
 @app.get("/api/status")
