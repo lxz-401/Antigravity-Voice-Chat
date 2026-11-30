@@ -5,16 +5,37 @@ with auto-injection of opencode-voice.js and CSP relaxation for zero-extension v
 """
 
 import asyncio
+import base64
+import json
 import logging
+import os
 import aiohttp
 from aiohttp import web
 
 logger = logging.getLogger("opencode_proxy")
 
-UPSTREAM_URL = "http://172.18.0.1:49374"
+UPSTREAM_URL = "http://127.0.0.1:49373"
 INJECTION_TAG = '<script defer src="http://127.0.0.1:8765/static/opencode-voice.js"></script>'
 
 proxy_runner = None
+
+
+def get_opencode_auth_header():
+    for p in (
+        os.path.expanduser("~/.local/state/opencode/service.json"),
+        os.path.expanduser("~/.config/opencode/service.json"),
+    ):
+        if os.path.exists(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    pwd = data.get("password")
+                    if pwd:
+                        cred = base64.b64encode(f"opencode:{pwd}".encode()).decode()
+                        return f"Basic {cred}"
+            except Exception:
+                pass
+    return None
 
 
 async def proxy_handler(request: web.Request) -> web.StreamResponse:
@@ -28,6 +49,10 @@ async def proxy_handler(request: web.Request) -> web.StreamResponse:
             upstream_ws_url += "?" + request.rel_url.raw_query_string
 
         headers = {k: v for k, v in request.headers.items() if k.lower() not in ("host", "upgrade", "connection", "sec-websocket-key", "sec-websocket-version")}
+        if "authorization" not in {k.lower(): v for k, v in headers.items()}:
+            auth = get_opencode_auth_header()
+            if auth:
+                headers["Authorization"] = auth
 
         async with aiohttp.ClientSession() as session:
             try:
@@ -64,7 +89,12 @@ async def proxy_handler(request: web.Request) -> web.StreamResponse:
         target_url += "?" + request.rel_url.raw_query_string
 
     headers = {k: v for k, v in request.headers.items() if k.lower() != "host"}
-    headers["Host"] = "172.18.0.1:49374"
+    headers["Host"] = "127.0.0.1:49373"
+
+    if "authorization" not in {k.lower(): v for k, v in headers.items()}:
+        auth = get_opencode_auth_header()
+        if auth:
+            headers["Authorization"] = auth
 
     body = await request.read() if request.can_read_body else None
 
@@ -121,6 +151,7 @@ async def proxy_handler(request: web.Request) -> web.StreamResponse:
                 try:
                     async for chunk in resp.content.iter_any():
                         await client_resp.write(chunk)
+                        await client_resp.drain()
                     await client_resp.write_eof()
                 except (ConnectionResetError, aiohttp.ClientConnectionError, asyncio.CancelledError):
                     pass
@@ -132,16 +163,29 @@ async def proxy_handler(request: web.Request) -> web.StreamResponse:
             return web.Response(status=502, text=f"OpenCode Proxy Error: {e}")
 
 
-async def start_proxy_server(host="0.0.0.0", port=49375):
+async def start_proxy_server(host="0.0.0.0", port=49374):
     global proxy_runner
     app = web.Application()
     app.router.add_route("*", "/{path:.*}", proxy_handler)
 
     proxy_runner = web.AppRunner(app)
     await proxy_runner.setup()
-    site = web.TCPSite(proxy_runner, host, port)
-    await site.start()
-    logger.info(f"OpenCode Voice Proxy listening on http://{host}:{port} -> {UPSTREAM_URL}")
+
+    # Bind primary port 49374
+    try:
+        site_main = web.TCPSite(proxy_runner, host, 49374)
+        await site_main.start()
+        logger.info(f"OpenCode Voice Proxy listening on http://{host}:49374 -> {UPSTREAM_URL}")
+    except Exception as e:
+        logger.error(f"Failed to bind proxy to port 49374: {e}")
+
+    # Also bind secondary port 49375 for compatibility
+    try:
+        site_alt = web.TCPSite(proxy_runner, host, 49375)
+        await site_alt.start()
+        logger.info(f"OpenCode Voice Proxy also listening on http://{host}:49375 -> {UPSTREAM_URL}")
+    except Exception as e:
+        logger.warning(f"Could not bind proxy to port 49375: {e}")
 
 
 async def stop_proxy_server():
